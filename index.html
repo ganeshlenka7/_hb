@@ -40,24 +40,6 @@
   }
   .btn:hover { transform: translateY(-2px) scale(1.06); background: rgba(70, 32, 100, 0.78); }
   .btn.off { opacity: 0.52; }
-  #hint {
-    position: fixed;
-    left: 50%; top: max(12px, env(safe-area-inset-top));
-    transform: translateX(-50%);
-    padding: 6px 14px; border-radius: 999px;
-    background: rgba(20, 10, 36, 0.68);
-    border: 1px solid rgba(255, 200, 232, 0.28);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    font-size: 12px; letter-spacing: 0.03em; color: #ffe7f3;
-    z-index: 15; pointer-events: none;
-    animation: pulseHint 2.2s ease-in-out infinite;
-    transition: opacity 0.6s ease;
-  }
-  #hint.hide { opacity: 0; }
-  @keyframes pulseHint {
-    0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.72; }
-    50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
-  }
   #dropOverlay {
     position: fixed; inset: 0; z-index: 30;
     display: none; place-items: center;
@@ -71,7 +53,6 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
-<div id="hint">♪ Click anywhere for music</div>
 <div id="dropOverlay">Drop your photo here</div>
 <input id="fileInput" type="file" accept="image/*" />
 
@@ -101,7 +82,6 @@
 
   const canvas = document.getElementById('scene');
   const ctx = canvas.getContext('2d', { alpha: false });
-  const hint = document.getElementById('hint');
   const controls = document.getElementById('controls');
   const dropOverlay = document.getElementById('dropOverlay');
   const fileInput = document.getElementById('fileInput');
@@ -110,7 +90,6 @@
   const btnReplay = document.getElementById('btnReplay');
   const btnSave = document.getElementById('btnSave');
   const btnSound = document.getElementById('btnSound');
-  if (isTouch) hint.textContent = '♪ Tap anywhere for music';
 
   const weaveCanvas = document.createElement('canvas');
   const weaveCtx = weaveCanvas.getContext('2d');
@@ -134,7 +113,7 @@
   let writerCupid = null, nameStrokes = [], nameBounds = { x: 0, y: 0, w: 0, h: 0, fontSize: 56 };
   let totalNameLen = 1, idleTimer = null;
 
-  // === AUDIO (68 BPM D-major lullaby) ===
+  // === AUDIO (68 BPM D-major lullaby, auto-starts immediately) ===
   const Music = (() => {
     let ac = null, master = null, enabled = true, started = false, timer = null;
     try { if (localStorage.getItem('cupid_sound_enabled') === '0') enabled = false; } catch {}
@@ -200,9 +179,8 @@
     }
     function start() {
       ensureCtx(); if (!ac) return;
-      if (ac.state === 'suspended') ac.resume();
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
       if (!started) { started = true; timer = setInterval(tick, (60 / BPM) * 1000); tick(); }
-      hint.classList.add('hide');
     }
     function toggle() {
       enabled = !enabled;
@@ -225,7 +203,7 @@
       bell(sc[Math.min(sc.length - 1, Math.floor(p * sc.length))], 0.032, 1.0, 'sine');
     }
     btnSound.classList.toggle('off', !enabled); btnSound.textContent = enabled ? '♪' : '🔇';
-    return { start, toggle, harpPluck, writeRun, get isStarted() { return started; } };
+    return { start, toggle, harpPluck, writeRun, get isRunning() { return ac && ac.state === 'running'; } };
   })();
 
   const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
@@ -263,7 +241,6 @@
     bg.addColorStop(0, '#04020a'); bg.addColorStop(0.55, '#0e0722'); bg.addColorStop(1, '#1d0d33');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Subtle violet halo behind the circular portrait
     const pg = ctx.createRadialGradient(frameCircle.cx, frameCircle.cy, frameCircle.r * 0.4, frameCircle.cx, frameCircle.cy, frameCircle.r * 1.85);
     pg.addColorStop(0, 'rgba(186, 120, 255, 0.24)'); pg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = pg; ctx.fillRect(0, 0, W, H);
@@ -339,10 +316,8 @@
     return c;
   }
 
-  // === PURE THREAD WEAVE INSIDE A CLEAN CIRCULAR FRAME ===
   function buildPortraitThreads(img) {
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-    // Center-crop slightly higher to frame face, sunglasses, smile & hands cleanly inside a square
     const side = Math.min(iw, ih);
     const sx = (iw - side) * 0.5;
     const sy = Math.max(0, (ih - side) * 0.55);
@@ -353,10 +328,11 @@
     ag.drawImage(img, sx, sy, side, side, 0, 0, size, size);
     const d = ag.getImageData(0, 0, size, size).data;
 
-    // Position the circular portrait cleanly in the upper-middle so titles sit in open sky below
-    const r = Math.min(W * (isTouch ? 0.36 : 0.24), H * 0.26, 220);
+    // Reserve at least 185 px below the circle so all 3 title lines ALWAYS sit cleanly underneath
+    const maxRByHeight = (H - 220) * 0.44;
+    const r = clamp(Math.min(W * (isTouch ? 0.34 : 0.22), maxRByHeight, 210), 80, 210);
     const cx = W * 0.5;
-    const cy = Math.max(r + 48, H * 0.36);
+    const cy = Math.max(r + 28, Math.min(H * 0.33, H - r - 200));
     frameCircle = { cx, cy, r };
 
     const lum = new Float32Array(size * size);
@@ -424,7 +400,6 @@
       }
     }
 
-    // Crisp, gap-free 3-pass pure thread weave
     const ds = isTouch ? 1.0 : 0.85;
     tracePass(4.2 * ds, 4.6, 0.96, 5, 2.2, false, 1.5);
     tracePass(2.5 * ds, 1.4, 0.94, 7, 1.9, false, 1.0);
@@ -450,12 +425,14 @@
     nameCompCanvas.width = W; nameCompCanvas.height = H;
     nameCtx.clearRect(0, 0, W, H); revealCtx.clearRect(0, 0, W, H);
 
-    const startY = frameCircle.cy + frameCircle.r + 36;
-    const avail = Math.max(110, H - startY - 36);
-    const fontSize = Math.max(28, Math.min(avail * 0.42, W * 0.11, 70));
+    // Strictly start 48 px below the photo circle
+    const photoBottom = frameCircle.cy + frameCircle.r;
+    const startY = photoBottom + 48;
+    const avail = Math.max(100, H - startY - 32);
+    const fontSize = Math.max(26, Math.min(avail * 0.42, W * 0.11, 66));
     const maxW = W * 0.90;
 
-    const topY = startY + 8;
+    const topY = startY;
     const nameY = topY + fontSize * 0.92;
     const dateY = nameY + fontSize * 0.72;
 
@@ -620,7 +597,6 @@
       if (phaseTime >= FADE_DURATION) restartShow();
     }
 
-    // Draw pure woven portrait + subtle glowing golden-rose ring
     ctx.save();
     ctx.globalAlpha = portraitFade;
     ctx.drawImage(weaveCanvas, 0, 0);
@@ -706,12 +682,12 @@
 
   window.addEventListener('pointerdown', e => {
     wakeControls(); if (e.target.closest('#controls')) return;
-    if (!Music.isStarted) { Music.start(); return; }
+    if (!Music.isRunning) Music.start();
     if (phase === 'weaving') finishWeaveNow(); else spawnHeartBurst(e.clientX, e.clientY);
   });
   window.addEventListener('pointermove', wakeControls);
   window.addEventListener('keydown', e => {
-    wakeControls(); if (!Music.isStarted) Music.start();
+    wakeControls(); if (!Music.isRunning) Music.start();
     const k = e.key.toLowerCase();
     if (k === 'u') fileInput.click(); else if (k === 'n') btnName.click();
     else if (k === 'r') restartShow(); else if (k === 's') btnSave.click(); else if (k === 'm') Music.toggle();
@@ -722,6 +698,8 @@
   window.addEventListener('resize', () => resize(false));
 
   buildCupidFrames(); resize(true); wakeControls();
+  // Try to start music immediately on page load
+  Music.start();
   const tryLoad = (srcs) => {
     if (!srcs.length) { sourceImage = createFallbackPortrait(); restartShow(); return; }
     const img = new Image();
