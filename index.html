@@ -6,8 +6,8 @@
 <title>Happy Birthday Anisha Patnaik</title>
 <style>
   :root {
-    --glass-bg: rgba(24, 14, 42, 0.52);
-    --glass-bd: rgba(255, 205, 232, 0.28);
+    --glass-bg: rgba(24, 14, 42, 0.56);
+    --glass-bd: rgba(255, 205, 232, 0.30);
     --txt: #fff3fa;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
@@ -26,7 +26,7 @@
     display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;
     z-index: 20; transition: opacity 0.6s ease;
   }
-  #controls.idle { opacity: 0.22; }
+  #controls.idle { opacity: 0.25; }
   #controls:hover, #controls:focus-within { opacity: 1; }
   .btn {
     width: 44px; height: 44px; border-radius: 50%;
@@ -35,34 +35,16 @@
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     color: var(--txt); display: grid; place-items: center;
     cursor: pointer; font-size: 17px;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.16);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.16);
     transition: transform 0.18s ease, background 0.18s ease;
   }
-  .btn:hover { transform: translateY(-2px) scale(1.06); background: rgba(70, 32, 100, 0.72); }
+  .btn:hover { transform: translateY(-2px) scale(1.06); background: rgba(70, 32, 100, 0.78); }
   .btn.off { opacity: 0.52; }
-  #hint {
-    position: fixed;
-    left: 50%; top: max(14px, env(safe-area-inset-top));
-    transform: translateX(-50%);
-    padding: 6px 14px; border-radius: 999px;
-    background: rgba(20, 10, 36, 0.62);
-    border: 1px solid rgba(255, 200, 232, 0.28);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    font-size: 12px; letter-spacing: 0.03em; color: #ffe7f3;
-    z-index: 15; pointer-events: none;
-    animation: pulseHint 2.2s ease-in-out infinite;
-    transition: opacity 0.6s ease;
-  }
-  #hint.hide { opacity: 0; }
-  @keyframes pulseHint {
-    0%, 100% { transform: translateX(-50%) scale(1); opacity: 0.72; }
-    50% { transform: translateX(-50%) scale(1.04); opacity: 1; }
-  }
   #dropOverlay {
     position: fixed; inset: 0; z-index: 30;
     display: none; place-items: center;
-    background: rgba(16, 8, 34, 0.72);
-    border: 3px dashed rgba(255, 190, 225, 0.8);
+    background: rgba(16, 8, 34, 0.75);
+    border: 3px dashed rgba(255, 190, 225, 0.85);
     font-size: clamp(20px, 4vw, 32px); color: #ffe6f4;
   }
   #dropOverlay.show { display: grid; }
@@ -71,7 +53,6 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
-<div id="hint">♪ Click anywhere for music</div>
 <div id="dropOverlay">Drop your photo here</div>
 <input id="fileInput" type="file" accept="image/*" />
 
@@ -87,22 +68,20 @@
 (() => {
   'use strict';
 
-  // === EDITABLE DEFAULTS ===
   let PORTRAIT_NAME = 'Anisha Patnaik';
   let TOP_GREETING  = 'Happy Birthday';
   let BIRTH_DATE    = 'Jan 24, 2005';
-  const WEAVE_DURATION = 15.0;
-  const WRITE_DURATION = 5.0;
-  const HOLD_DURATION  = 11.0;
+  const WEAVE_DURATION = 14.0;
+  const WRITE_DURATION = 4.5;
+  const HOLD_DURATION  = 12.0;
   const FADE_DURATION  = 2.6;
   const BPM = 68;
 
   const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-  const CUPID_COUNT = isTouch ? 16 : 28;
+  const CUPID_COUNT = isTouch ? 16 : 26;
 
   const canvas = document.getElementById('scene');
   const ctx = canvas.getContext('2d', { alpha: false });
-  const hint = document.getElementById('hint');
   const controls = document.getElementById('controls');
   const dropOverlay = document.getElementById('dropOverlay');
   const fileInput = document.getElementById('fileInput');
@@ -112,12 +91,8 @@
   const btnSave = document.getElementById('btnSave');
   const btnSound = document.getElementById('btnSound');
 
-  if (isTouch) hint.textContent = '♪ Tap anywhere for music';
-
   const weaveCanvas = document.createElement('canvas');
   const weaveCtx = weaveCanvas.getContext('2d');
-  const basePhotoCanvas = document.createElement('canvas');
-  const basePhotoCtx = basePhotoCanvas.getContext('2d');
   const glowCanvas = document.createElement('canvas');
   const glowCtx = glowCanvas.getContext('2d');
   const nameCanvas = document.createElement('canvas');
@@ -129,16 +104,16 @@
 
   let W = 0, H = 0, DPR = 1, lastBuildW = 0, lastBuildH = 0;
   let phase = 'loading', phaseTime = 0, totalTime = 0, lastFrame = performance.now();
-  let lastGlowRefresh = 0, bloom = 0, portraitFade = 1, weaveProgress = 0;
+  let lastGlowRefresh = 0, bloom = 0, portraitFade = 1;
   let sourceImage = null;
-  let portraitBox = { x: 0, y: 0, w: 0, h: 0 };
+  let frameCircle = { cx: 0, cy: 0, r: 100 };
 
-  let stars = [], clouds = [], cloudSprites = [], bankPuffs = [], glitters = [];
-  let sparkles = [], hearts = [], threads = [], cupids = [], cupidFrames = [];
-  let writerCupid = null, nameStrokes = [], nameBounds = { x: 0, y: 0, w: 0, h: 0, fontSize: 64 };
+  let stars = [], glitters = [], sparkles = [], hearts = [];
+  let threads = [], cupids = [], cupidFrames = [];
+  let writerCupid = null, nameStrokes = [], nameBounds = { x: 0, y: 0, w: 0, h: 0, fontSize: 56 };
   let totalNameLen = 1, idleTimer = null;
 
-  // === AUDIO ENGINE ===
+  // === AUDIO (68 BPM D-major lullaby, auto-starts immediately) ===
   const Music = (() => {
     let ac = null, master = null, enabled = true, started = false, timer = null;
     try { if (localStorage.getItem('cupid_sound_enabled') === '0') enabled = false; } catch {}
@@ -151,7 +126,7 @@
     let step = 0, currentBar = 0;
 
     function createReverb(c) {
-      const len = c.sampleRate * 3.0, buf = c.createBuffer(2, len, c.sampleRate);
+      const len = c.sampleRate * 2.8, buf = c.createBuffer(2, len, c.sampleRate);
       for (let ch = 0; ch < 2; ch++) {
         const d = buf.getChannelData(ch);
         for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 2.7);
@@ -163,8 +138,8 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ac = new AC();
-      master = ac.createGain(); master.gain.value = enabled ? 0.34 : 0;
-      const rev = createReverb(ac), rg = ac.createGain(); rg.gain.value = 0.55;
+      master = ac.createGain(); master.gain.value = enabled ? 0.32 : 0;
+      const rev = createReverb(ac), rg = ac.createGain(); rg.gain.value = 0.5;
       master.connect(ac.destination); master.connect(rev); rev.connect(rg); rg.connect(ac.destination);
     }
     function padChord(notes, dur) {
@@ -173,18 +148,18 @@
       notes.slice(1).forEach(n => [-5,5].forEach(det => {
         const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
         o.type = 'sawtooth'; o.frequency.value = midiToFreq(n); o.detune.value = det;
-        f.type = 'lowpass'; f.frequency.value = 620;
-        g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.024, now + 0.9);
+        f.type = 'lowpass'; f.frequency.value = 600;
+        g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.022, now + 0.8);
         g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
         o.connect(f); f.connect(g); g.connect(master); o.start(now); o.stop(now + dur + 0.1);
       }));
       const b = ac.createOscillator(), bg = ac.createGain();
       b.type = 'sine'; b.frequency.value = midiToFreq(notes[0] - 12);
-      bg.gain.setValueAtTime(0.0001, now); bg.gain.linearRampToValueAtTime(0.10, now + 0.45);
+      bg.gain.setValueAtTime(0.0001, now); bg.gain.linearRampToValueAtTime(0.09, now + 0.4);
       bg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       b.connect(bg); bg.connect(master); b.start(now); b.stop(now + dur + 0.1);
     }
-    function bell(midi, vel=0.07, dur=1.6, type='triangle') {
+    function bell(midi, vel=0.06, dur=1.5, type='triangle') {
       if (!ac || !enabled) return;
       const now = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
       o.type = type; o.frequency.value = midiToFreq(midi);
@@ -198,21 +173,20 @@
       currentBar = bar;
       const ch = chords[bar];
       if (beat === 0) padChord(ch, beatSec * 4.2);
-      bell(ch[(beat + 1) % ch.length] + 12, 0.04, beatSec * 1.9, 'sine');
-      if (step % 2 === 0) bell(melody[(step / 2) % melody.length], 0.052, beatSec * 2.4, 'triangle');
+      bell(ch[(beat + 1) % ch.length] + 12, 0.038, beatSec * 1.9, 'sine');
+      if (step % 2 === 0) bell(melody[(step / 2) % melody.length], 0.05, beatSec * 2.3, 'triangle');
       step++;
     }
     function start() {
       ensureCtx(); if (!ac) return;
-      if (ac.state === 'suspended') ac.resume();
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
       if (!started) { started = true; timer = setInterval(tick, (60 / BPM) * 1000); tick(); }
-      hint.classList.add('hide');
     }
     function toggle() {
       enabled = !enabled;
       try { localStorage.setItem('cupid_sound_enabled', enabled ? '1' : '0'); } catch {}
       btnSound.classList.toggle('off', !enabled); btnSound.textContent = enabled ? '♪' : '🔇';
-      if (enabled) { start(); if (master && ac) master.gain.setTargetAtTime(0.34, ac.currentTime, 0.15); }
+      if (enabled) { start(); if (master && ac) master.gain.setTargetAtTime(0.32, ac.currentTime, 0.15); }
       else if (master && ac) master.gain.setTargetAtTime(0, ac.currentTime, 0.12);
     }
     let lastPluck = 0, lastRun = 0;
@@ -220,23 +194,22 @@
       if (!started || !enabled || !ac || ac.state !== 'running') return;
       const now = performance.now(); if (now - lastPluck < 95) return; lastPluck = now;
       const ch = chords[currentBar % chords.length];
-      bell(ch[Math.floor(Math.random() * ch.length)] + (Math.random() < 0.5 ? 12 : 24), 0.02, 0.85, 'sine');
+      bell(ch[Math.floor(Math.random() * ch.length)] + (Math.random() < 0.5 ? 12 : 24), 0.018, 0.8, 'sine');
     }
     function writeRun(p) {
       if (!started || !enabled || !ac || ac.state !== 'running') return;
       const now = performance.now(); if (now - lastRun < 180) return; lastRun = now;
       const sc = [62,64,66,69,71,74,76,78,81,86];
-      bell(sc[Math.min(sc.length - 1, Math.floor(p * sc.length))], 0.035, 1.0, 'sine');
+      bell(sc[Math.min(sc.length - 1, Math.floor(p * sc.length))], 0.032, 1.0, 'sine');
     }
     btnSound.classList.toggle('off', !enabled); btnSound.textContent = enabled ? '♪' : '🔇';
-    return { start, toggle, harpPluck, writeRun, get isStarted() { return started; } };
+    return { start, toggle, harpPluck, writeRun, get isRunning() { return ac && ac.state === 'running'; } };
   })();
 
   const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
   const lerp = (a, b, t) => a + (b - a) * t;
   function wakeControls() {
-    controls.classList.remove('idle');
-    clearTimeout(idleTimer);
+    controls.classList.remove('idle'); clearTimeout(idleTimer);
     idleTimer = setTimeout(() => controls.classList.add('idle'), 3200);
   }
   function hilbertIndex(x, y, n) {
@@ -250,52 +223,26 @@
   }
 
   function initSky() {
-    stars = [];
-    for (let i = 0; i < Math.min(360, Math.floor((W * H) / 3600)); i++) {
-      stars.push({
-        x: Math.random() * W, y: Math.random() * H * 0.9,
-        r: Math.random() < 0.1 ? (1.4 + Math.random() * 1.3) : (0.5 + Math.random() * 1.1),
-        a: 0.25 + Math.random() * 0.7, sp: 0.8 + Math.random() * 2.4, ph: Math.random() * Math.PI * 2,
-        spark: Math.random() < 0.12
-      });
-    }
-    cloudSprites = [];
-    for (let s = 0; s < 4; s++) {
-      const c = document.createElement('canvas'); c.width = 240; c.height = 140;
-      const g = c.getContext('2d');
-      for (let p = 0; p < 7; p++) {
-        const px = 55 + Math.random() * 130, py = 50 + Math.random() * 44, pr = 26 + Math.random() * 28;
-        const rg = g.createRadialGradient(px, py, 2, px, py, pr);
-        if (s < 2) { rg.addColorStop(0, 'rgba(130,120,175,0.18)'); rg.addColorStop(1, 'rgba(60,48,95,0)'); }
-        else { rg.addColorStop(0, 'rgba(115,100,145,0.34)'); rg.addColorStop(1, 'rgba(54,42,82,0)'); }
-        g.fillStyle = rg; g.beginPath(); g.arc(px, py, pr, 0, Math.PI * 2); g.fill();
-      }
-      cloudSprites.push(c);
-    }
-    clouds = Array.from({ length: 6 }, (_, i) => ({
-      x: Math.random() * (W + 300) - 150, y: H * (0.06 + Math.random() * 0.4),
-      sc: 0.9 + Math.random() * 1.3, vx: 4 + Math.random() * 6, sp: i % 2
-    }));
-    const count = Math.max(10, Math.ceil(W / 95));
-    bankPuffs = Array.from({ length: count }, (_, i) => ({
-      x: (i / (count - 1)) * W + (Math.random() - 0.5) * 60, y: H - 10 + (Math.random() - 0.5) * 20,
-      sc: 0.9 + Math.random() * 0.65, sp: 2 + (i % 2), ph: Math.random() * Math.PI * 2
-    }));
-    glitters = Array.from({ length: 38 }, () => ({
+    stars = Array.from({ length: Math.min(340, Math.floor((W * H) / 3600)) }, () => ({
       x: Math.random() * W, y: Math.random() * H,
-      vy: -12 - Math.random() * 18, vx: (Math.random() - 0.5) * 10,
-      r: 1 + Math.random() * 1.8, gold: Math.random() < 0.55, ph: Math.random() * Math.PI * 2
+      r: Math.random() < 0.1 ? (1.4 + Math.random() * 1.2) : (0.5 + Math.random() * 1.1),
+      a: 0.25 + Math.random() * 0.7, sp: 0.8 + Math.random() * 2.2, ph: Math.random() * Math.PI * 2,
+      spark: Math.random() < 0.12
+    }));
+    glitters = Array.from({ length: 36 }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vy: -12 - Math.random() * 18, vx: (Math.random() - 0.5) * 8,
+      r: 1 + Math.random() * 1.6, gold: Math.random() < 0.55, ph: Math.random() * Math.PI * 2
     }));
   }
 
   function drawSky(dt) {
     const bg = ctx.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#040209'); bg.addColorStop(0.54, '#100824'); bg.addColorStop(1, '#200e36');
+    bg.addColorStop(0, '#04020a'); bg.addColorStop(0.55, '#0e0722'); bg.addColorStop(1, '#1d0d33');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    const px = portraitBox.x + portraitBox.w * 0.5, py = portraitBox.y + portraitBox.h * 0.48;
-    const pg = ctx.createRadialGradient(px, py, 10, px, py, Math.max(portraitBox.w, portraitBox.h) * 0.85);
-    pg.addColorStop(0, 'rgba(182, 118, 255, 0.20)'); pg.addColorStop(1, 'rgba(0,0,0,0)');
+    const pg = ctx.createRadialGradient(frameCircle.cx, frameCircle.cy, frameCircle.r * 0.4, frameCircle.cx, frameCircle.cy, frameCircle.r * 1.85);
+    pg.addColorStop(0, 'rgba(186, 120, 255, 0.24)'); pg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = pg; ctx.fillRect(0, 0, W, H);
 
     for (const s of stars) {
@@ -303,32 +250,19 @@
       ctx.globalAlpha = s.a * tw; ctx.fillStyle = s.spark ? '#ffe6f8' : '#e6ecff';
       ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
       if (s.spark && tw > 0.78) {
-        const len = s.r * (3.2 + tw * 2.0);
+        const len = s.r * (3.0 + tw * 2.0);
         ctx.strokeStyle = 'rgba(255,225,248,0.75)'; ctx.lineWidth = 0.8;
         ctx.beginPath(); ctx.moveTo(s.x - len, s.y); ctx.lineTo(s.x + len, s.y);
         ctx.moveTo(s.x, s.y - len); ctx.lineTo(s.x, s.y + len); ctx.stroke();
       }
     }
     ctx.globalAlpha = 1;
-    for (const c of clouds) {
-      c.x += c.vx * dt; if (c.x > W + 240) c.x = -240;
-      const spr = cloudSprites[c.sp];
-      ctx.drawImage(spr, c.x - spr.width * 0.5 * c.sc, c.y - spr.height * 0.5 * c.sc, spr.width * c.sc, spr.height * c.sc);
-    }
     for (const g of glitters) {
-      g.y += g.vy * dt; g.x += (g.vx + Math.sin(totalTime * 1.4 + g.ph) * 6) * dt;
+      g.y += g.vy * dt; g.x += (g.vx + Math.sin(totalTime * 1.4 + g.ph) * 5) * dt;
       if (g.y < -10) { g.y = H + 10; g.x = Math.random() * W; }
-      const a = 0.28 + 0.48 * Math.sin(totalTime * 3.1 + g.ph);
+      const a = 0.26 + 0.46 * Math.sin(totalTime * 3.1 + g.ph);
       ctx.fillStyle = g.gold ? `rgba(255,215,130,${a})` : `rgba(255,155,210,${a})`;
       ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  function drawCloudBank() {
-    for (const b of bankPuffs) {
-      const spr = cloudSprites[b.sp], bob = Math.sin(totalTime * 0.55 + b.ph) * 4;
-      const sw = spr.width * b.sc, sh = spr.height * b.sc;
-      ctx.drawImage(spr, b.x - sw * 0.5, b.y - sh * 0.5 + bob, sw, sh);
     }
   }
 
@@ -375,133 +309,101 @@
   }
 
   function createFallbackPortrait() {
-    const c = document.createElement('canvas'); c.width = 460; c.height = 560;
+    const c = document.createElement('canvas'); c.width = 400; c.height = 400;
     const g = c.getContext('2d');
-    g.fillStyle = '#1b0f2e'; g.fillRect(0, 0, 460, 560);
-    g.fillStyle = '#e5b89e'; g.beginPath(); g.ellipse(230, 250, 86, 108, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#261438'; g.fillRect(0, 0, 400, 400);
+    g.fillStyle = '#e5b89e'; g.beginPath(); g.arc(200, 200, 90, 0, Math.PI * 2); g.fill();
     return c;
   }
 
-  // === SHARP PORTRAIT + SOFT OVAL VIGNETTE + FINE THREAD WEAVE ===
   function buildPortraitThreads(img) {
-    const iw = img.naturalWidth || img.width;
-    const ih = img.naturalHeight || img.height;
-    const maxA = 460;
-    const scale = Math.min(maxA / Math.max(iw, ih), 1);
-    const aw = Math.max(40, Math.round(iw * scale));
-    const ah = Math.max(40, Math.round(ih * scale));
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const side = Math.min(iw, ih);
+    const sx = (iw - side) * 0.5;
+    const sy = Math.max(0, (ih - side) * 0.55);
 
-    const ac = document.createElement('canvas'); ac.width = aw; ac.height = ah;
+    const size = 360;
+    const ac = document.createElement('canvas'); ac.width = size; ac.height = size;
     const ag = ac.getContext('2d', { willReadFrequently: true });
-    ag.drawImage(img, 0, 0, aw, ah);
-    const id = ag.getImageData(0, 0, aw, ah);
-    const d = id.data;
+    ag.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+    const d = ag.getImageData(0, 0, size, size).data;
 
-    // Reserve generous room at the bottom so Happy Birthday / Name / Date NEVER overlap the photo
-    const maxPH = isTouch ? H * 0.48 : H * 0.56;
-    const maxPW = isTouch ? W * 0.80 : W * 0.46;
-    const fit = Math.min(maxPW / aw, maxPH / ah);
-    const pw = aw * fit, ph = ah * fit;
-    const px = (W - pw) * 0.5;
-    const py = isTouch ? Math.max(54, H * 0.08) : Math.max(48, H * 0.06);
-    portraitBox = { x: px, y: py, w: pw, h: ph };
+    // Reserve at least 185 px below the circle so all 3 title lines ALWAYS sit cleanly underneath
+    const maxRByHeight = (H - 220) * 0.44;
+    const r = clamp(Math.min(W * (isTouch ? 0.34 : 0.22), maxRByHeight, 210), 80, 210);
+    const cx = W * 0.5;
+    const cy = Math.max(r + 28, Math.min(H * 0.33, H - r - 200));
+    frameCircle = { cx, cy, r };
 
-    // Build crisp photo base with a soft radial oval feather mask (removes hard rectangular corners cleanly)
-    basePhotoCanvas.width = W; basePhotoCanvas.height = H;
-    basePhotoCtx.clearRect(0, 0, W, H);
-    const pc = document.createElement('canvas'); pc.width = Math.round(pw); pc.height = Math.round(ph);
-    const pg = pc.getContext('2d');
-    pg.drawImage(img, 0, 0, pc.width, pc.height);
-    pg.globalCompositeOperation = 'destination-in';
-    const rg = pg.createRadialGradient(
-      pc.width * 0.5, pc.height * 0.48, Math.min(pc.width, pc.height) * 0.32,
-      pc.width * 0.5, pc.height * 0.50, Math.max(pc.width, pc.height) * 0.52
-    );
-    rg.addColorStop(0, 'rgba(255,255,255,1)');
-    rg.addColorStop(0.75, 'rgba(255,255,255,0.92)');
-    rg.addColorStop(1, 'rgba(255,255,255,0)');
-    pg.fillStyle = rg;
-    pg.fillRect(0, 0, pc.width, pc.height);
-    basePhotoCtx.drawImage(pc, px, py);
-
-    // Alpha & luminance for threads
-    const alpha = new Float32Array(aw * ah);
-    const rgb = new Float32Array(aw * ah * 3);
-    for (let y = 0; y < ah; y++) {
-      for (let x = 0; x < aw; x++) {
-        const p = y * aw + x, i = p * 4;
-        rgb[p*3] = d[i]; rgb[p*3+1] = d[i+1]; rgb[p*3+2] = d[i+2];
-        const nx = (x / aw - 0.5) / 0.48;
-        const ny = (y / ah - 0.48) / 0.50;
-        const r = Math.hypot(nx, ny);
-        const vig = clamp((1.05 - r) / 0.32, 0, 1);
-        alpha[p] = (d[i + 3] / 255) * vig;
-      }
-    }
-
-    const lum = new Float32Array(aw * ah);
-    for (let p = 0; p < aw * ah; p++) lum[p] = 0.299*rgb[p*3] + 0.587*rgb[p*3+1] + 0.114*rgb[p*3+2];
-    const tx = new Float32Array(aw * ah), ty = new Float32Array(aw * ah), gradMag = new Float32Array(aw * ah);
+    const lum = new Float32Array(size * size);
+    const tx = new Float32Array(size * size), ty = new Float32Array(size * size);
+    const gradMag = new Float32Array(size * size);
     const mags = [];
-    for (let y = 1; y < ah - 1; y++) {
-      for (let x = 1; x < aw - 1; x++) {
-        const p = y * aw + x;
-        const gx = (lum[p+1] - lum[p-1]) * 0.5, gy = (lum[p+aw] - lum[p-aw]) * 0.5;
+
+    for (let p = 0; p < size * size; p++) {
+      const i = p * 4;
+      lum[p] = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+    }
+    for (let y = 1; y < size - 1; y++) {
+      for (let x = 1; x < size - 1; x++) {
+        const p = y * size + x;
+        const gx = (lum[p+1] - lum[p-1]) * 0.5, gy = (lum[p+size] - lum[p-size]) * 0.5;
         const m = Math.hypot(gx, gy); gradMag[p] = m;
-        if (alpha[p] > 0.2) mags.push(m);
+        if (Math.hypot(x - size * 0.5, y - size * 0.5) < size * 0.48) mags.push(m);
         const ang = 0.5 * Math.atan2(2 * gx * gy, gx * gx - gy * gy) + Math.PI * 0.5;
         tx[p] = Math.cos(ang); ty[p] = Math.sin(ang);
       }
     }
     mags.sort((a, b) => a - b);
-    const edgeThreshold = mags.length ? mags[Math.floor(mags.length * 0.68)] : 14;
+    const edgeThreshold = mags.length ? mags[Math.floor(mags.length * 0.72)] : 16;
 
-    function sampleAt(sx, sy) {
-      const ix = clamp(Math.round((sx - px) / fit), 0, aw - 1);
-      const iy = clamp(Math.round((sy - py) / fit), 0, ah - 1);
-      const p = iy * aw + ix;
-      return { a: alpha[p], r: rgb[p*3], g: rgb[p*3+1], b: rgb[p*3+2], m: gradMag[p], tx: tx[p], ty: ty[p] };
+    const scale = (r * 2) / size;
+    const left = cx - r, top = cy - r;
+
+    function sample(px, py) {
+      const ix = clamp(Math.round((px - left) / scale), 0, size - 1);
+      const iy = clamp(Math.round((py - top) / scale), 0, size - 1);
+      const p = iy * size + ix, i = p * 4;
+      return { r: d[i], g: d[i+1], b: d[i+2], a: d[i+3] / 255, m: gradMag[p], tx: tx[p], ty: ty[p] };
     }
 
     const all = [];
-    function tracePass(spacing, width, baseAlpha, maxSteps, stepLen, edgeOnly, jitterAmt) {
-      for (let sy = py + spacing * 0.5; sy < py + ph; sy += spacing) {
-        for (let sx = px + spacing * 0.5; sx < px + pw; sx += spacing) {
-          const x0 = sx + (Math.random() - 0.5) * jitterAmt;
-          const y0 = sy + (Math.random() - 0.5) * jitterAmt;
-          const s0 = sampleAt(x0, y0);
-          if (s0.a < 0.14) continue;
+    function tracePass(spacing, width, alpha, maxSteps, stepLen, edgeOnly, jitter) {
+      for (let sy = top + spacing * 0.5; sy < top + r * 2; sy += spacing) {
+        for (let sx = left + spacing * 0.5; sx < left + r * 2; sx += spacing) {
+          const x0 = sx + (Math.random() - 0.5) * jitter;
+          const y0 = sy + (Math.random() - 0.5) * jitter;
+          if (Math.hypot(x0 - cx, y0 - cy) > r - 2) continue;
+          const s0 = sample(x0, y0);
+          if (s0.a < 0.2) continue;
           if (edgeOnly && s0.m < edgeThreshold) continue;
 
           const pts = [x0, y0];
-          let ar = s0.r, ag = s0.g, ab = s0.b, aa = s0.a, cnt = 1;
+          let ar = s0.r, ag = s0.g, ab = s0.b, cnt = 1;
           for (const dir of [1, -1]) {
-            let cx = x0, cy = y0;
+            let ux = x0, uy = y0;
             for (let k = 0; k < maxSteps; k++) {
-              const sc = sampleAt(cx, cy);
-              if (sc.a < 0.12) break;
-              if (Math.hypot(sc.r - s0.r, sc.g - s0.g, sc.b - s0.b) > 26) break;
-              const nx = cx + sc.tx * dir * stepLen, ny = cy + sc.ty * dir * stepLen;
-              if (nx < px || nx > px + pw || ny < py || ny > py + ph) break;
+              const sc = sample(ux, uy);
+              if (Math.hypot(ux - cx, uy - cy) > r - 2) break;
+              if (Math.hypot(sc.r - s0.r, sc.g - s0.g, sc.b - s0.b) > 24) break;
+              const nx = ux + sc.tx * dir * stepLen, ny = uy + sc.ty * dir * stepLen;
               if (dir === 1) pts.push(nx, ny); else { pts.unshift(ny); pts.unshift(nx); }
-              cx = nx; cy = ny; ar += sc.r; ag += sc.g; ab += sc.b; aa += sc.a; cnt++;
+              ux = nx; uy = ny; ar += sc.r; ag += sc.g; ab += sc.b; cnt++;
             }
           }
           if (pts.length < 4) continue;
-          let r = ar / cnt, g = ag / cnt, b = ab / cnt;
-          const a = clamp((aa / cnt) * baseAlpha, 0.14, 0.96);
-          const hx = clamp(Math.floor(((x0 - px) / pw) * 64), 0, 63);
-          const hy = clamp(Math.floor(((y0 - py) / ph) * 64), 0, 63);
-          all.push({ pts, w: width, color: `rgba(${r|0},${g|0},${b|0},${a.toFixed(3)})`, h: hilbertIndex(hx, hy, 64) });
+          const rr = (ar / cnt) | 0, gg = (ag / cnt) | 0, bb = (ab / cnt) | 0;
+          const hx = clamp(Math.floor(((x0 - left) / (r * 2)) * 64), 0, 63);
+          const hy = clamp(Math.floor(((y0 - top) / (r * 2)) * 64), 0, 63);
+          all.push({ pts, w: width, color: `rgba(${rr},${gg},${bb},${alpha})`, h: hilbertIndex(hx, hy, 64) });
         }
       }
     }
 
-    // Fine silk threads — NO thick smudgy blobs over the face
-    const ds = isTouch ? 1.1 : 0.95;
-    tracePass(4.2 * ds, 2.2, 0.55, 5, 2.3, false, 1.4);
-    tracePass(2.8 * ds, 1.0, 0.78, 7, 2.0, false, 1.0);
-    tracePass(2.4 * ds, 0.85, 0.92, 6, 1.7, true, 0.7);
+    const ds = isTouch ? 1.0 : 0.85;
+    tracePass(4.2 * ds, 4.6, 0.96, 5, 2.2, false, 1.5);
+    tracePass(2.5 * ds, 1.4, 0.94, 7, 1.9, false, 1.0);
+    tracePass(2.0 * ds, 0.95, 1.0, 5, 1.6, true, 0.6);
 
     all.sort((a, b) => a.h - b.h);
     threads = all;
@@ -511,30 +413,26 @@
     for (let i = 0; i < CUPID_COUNT; i++) {
       const startIdx = i * chunk, endIdx = Math.min(threads.length, (i + 1) * chunk);
       const side = i % 4;
-      let sx = -60, sy = Math.random() * H;
-      if (side === 1) sx = W + 60; else if (side === 2) { sx = Math.random() * W; sy = -60; } else if (side === 3) { sx = Math.random() * W; sy = H + 60; }
-      cupids.push({
-        x: sx, y: sy, vx: 0, vy: 0, tx: sx, ty: sy,
-        facing: sx < W / 2 ? 1 : -1, turn: 1, lean: 0, flapPhase: Math.random() * 24,
-        startIdx, endIdx, cursor: startIdx, exitX: sx, exitY: sy
-      });
+      let ox = -60, oy = Math.random() * H;
+      if (side === 1) ox = W + 60; else if (side === 2) { ox = Math.random() * W; oy = -60; } else if (side === 3) { ox = Math.random() * W; oy = H + 60; }
+      cupids.push({ x: ox, y: oy, vx: 0, vy: 0, tx: ox, ty: oy, facing: ox < W / 2 ? 1 : -1, turn: 1, lean: 0, flapPhase: Math.random() * 24, startIdx, endIdx, cursor: startIdx, exitX: ox, exitY: oy });
     }
   }
 
-  // === CLEAN, HIGH-CONTRAST TITLE BLOCK BELOW PORTRAIT ===
   function buildNameLayer() {
     nameCanvas.width = W; nameCanvas.height = H;
     revealCanvas.width = W; revealCanvas.height = H;
     nameCompCanvas.width = W; nameCompCanvas.height = H;
     nameCtx.clearRect(0, 0, W, H); revealCtx.clearRect(0, 0, W, H);
 
-    const availBottom = H - (portraitBox.y + portraitBox.h) - 28;
-    const baseSize = Math.min(availBottom * 0.42, W * 0.11, 78);
-    const fontSize = Math.max(28, baseSize);
+    // Strictly start 48 px below the photo circle
+    const photoBottom = frameCircle.cy + frameCircle.r;
+    const startY = photoBottom + 48;
+    const avail = Math.max(100, H - startY - 32);
+    const fontSize = Math.max(26, Math.min(avail * 0.42, W * 0.11, 66));
     const maxW = W * 0.90;
 
-    // Position the 3 lines neatly centered in the open dark sky below the portrait
-    const topY = portraitBox.y + portraitBox.h + Math.max(26, availBottom * 0.22);
+    const topY = startY;
     const nameY = topY + fontSize * 0.92;
     const dateY = nameY + fontSize * 0.72;
 
@@ -542,14 +440,14 @@
     nameCtx.textAlign = 'center';
     nameCtx.textBaseline = 'middle';
 
-    // 1. Happy Birthday (clearly visible gold/rose on dark sky)
-    nameCtx.font = `600 ${Math.round(fontSize * 0.42)}px Georgia, serif`;
-    nameCtx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+    // Happy Birthday
+    nameCtx.font = `600 ${Math.round(fontSize * 0.44)}px Georgia, serif`;
+    nameCtx.fillStyle = '#ffeaf4';
+    nameCtx.shadowColor = 'rgba(255, 140, 200, 0.7)';
     nameCtx.shadowBlur = 10;
-    nameCtx.fillStyle = '#ffe6f2';
     nameCtx.fillText(TOP_GREETING, W * 0.5, topY);
 
-    // 2. Anisha Patnaik (script with gradient + crisp glow)
+    // Anisha Patnaik
     nameCtx.font = `italic 700 ${fontSize}px "Brush Script MT", "Snell Roundhand", "Apple Chancery", Georgia, cursive`;
     const measured = nameCtx.measureText(PORTRAIT_NAME).width;
     const fitted = measured > maxW ? fontSize * (maxW / measured) : fontSize;
@@ -559,37 +457,32 @@
 
     const grad = nameCtx.createLinearGradient(nameBounds.x, nameY - fitted * 0.4, nameBounds.x + nw, nameY + fitted * 0.4);
     grad.addColorStop(0, '#ff9ad5');
-    grad.addColorStop(0.5, '#ffe69a');
+    grad.addColorStop(0.5, '#ffe599');
     grad.addColorStop(1, '#d8b4ff');
     nameCtx.shadowColor = 'rgba(255, 130, 200, 0.85)';
-    nameCtx.shadowBlur = 16;
+    nameCtx.shadowBlur = 14;
     nameCtx.fillStyle = grad;
     nameCtx.fillText(PORTRAIT_NAME, W * 0.5, nameY);
     nameCtx.shadowBlur = 0;
     nameCtx.lineWidth = 1.2;
-    nameCtx.strokeStyle = 'rgba(255, 245, 252, 0.78)';
+    nameCtx.strokeStyle = 'rgba(255, 245, 252, 0.82)';
     nameCtx.strokeText(PORTRAIT_NAME, W * 0.5, nameY);
 
-    // 3. Jan 24, 2005 (clearly visible well above the bottom edge)
-    nameCtx.font = `500 ${Math.round(fontSize * 0.34)}px Georgia, serif`;
-    nameCtx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+    // Jan 24, 2005
+    nameCtx.font = `500 ${Math.round(fontSize * 0.36)}px Georgia, serif`;
+    nameCtx.fillStyle = '#f2e6ff';
+    nameCtx.shadowColor = 'rgba(195, 145, 255, 0.8)';
     nameCtx.shadowBlur = 10;
-    nameCtx.fillStyle = '#f0e2ff';
     nameCtx.fillText(BIRTH_DATE, W * 0.5, dateY);
     nameCtx.restore();
 
     nameStrokes = [];
     const cols = Math.max(12, Math.floor(nw / 18));
     for (let i = 0; i <= cols; i++) {
-      nameStrokes.push({ x: nameBounds.x + (i / cols) * nw, y: nameY + Math.sin(i * 0.85) * fitted * 0.18 });
+      nameStrokes.push({ x: nameBounds.x + (i / cols) * nw, y: nameY + Math.sin(i * 0.85) * fitted * 0.16 });
     }
     totalNameLen = nameStrokes.length;
-
-    writerCupid = {
-      x: W * 0.5, y: portraitBox.y + portraitBox.h * 0.6,
-      vx: 0, vy: 0, facing: 1, turn: 1, lean: 0, flapPhase: 0,
-      exitX: W + 120, exitY: -100
-    };
+    writerCupid = { x: W * 0.5, y: frameCircle.cy + frameCircle.r * 0.5, vx: 0, vy: 0, facing: 1, turn: 1, lean: 0, flapPhase: 0, exitX: W + 120, exitY: -100 };
   }
 
   function stepSpring(c, tx, ty, dt) {
@@ -626,22 +519,16 @@
   }
 
   function spawnSparkles(n = 36) {
-    const cx = portraitBox.x + portraitBox.w * 0.5, cy = portraitBox.y + portraitBox.h * 0.45;
     for (let i = 0; i < n; i++) {
       const ang = Math.random() * Math.PI * 2, spd = 25 + Math.random() * 140;
-      sparkles.push({
-        x: cx + (Math.random() - 0.5) * portraitBox.w * 0.5,
-        y: cy + (Math.random() - 0.5) * portraitBox.h * 0.5,
-        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 20,
-        life: 1, decay: 0.35 + Math.random() * 0.45, r: 1.5 + Math.random() * 2.6, gold: Math.random() < 0.55
-      });
+      sparkles.push({ x: frameCircle.cx + (Math.random()-0.5)*frameCircle.r, y: frameCircle.cy + (Math.random()-0.5)*frameCircle.r, vx: Math.cos(ang)*spd, vy: Math.sin(ang)*spd - 20, life: 1, decay: 0.35 + Math.random()*0.45, r: 1.5 + Math.random()*2.5, gold: Math.random() < 0.55 });
     }
   }
 
   function spawnHeartBurst(x, y) {
     for (let i = 0; i < 14; i++) {
       const ang = Math.random() * Math.PI * 2, spd = 45 + Math.random() * 120;
-      hearts.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 50, life: 1, sz: 6 + Math.random() * 7 });
+      hearts.push({ x, y, vx: Math.cos(ang)*spd, vy: Math.sin(ang)*spd - 50, life: 1, sz: 6 + Math.random()*7 });
     }
   }
 
@@ -649,14 +536,14 @@
     if (phase !== 'weaving') return;
     for (let i = 0; i < threads.length; i++) drawThread(threads[i]);
     cupids.forEach(c => { c.cursor = c.endIdx; });
-    weaveProgress = 1; refreshGlow(); bloom = 0.7; spawnSparkles(42);
+    refreshGlow(); bloom = 0.7; spawnSparkles(42);
     phase = 'writing'; phaseTime = 0;
   }
 
   function restartShow() {
     weaveCtx.clearRect(0, 0, W, H); revealCtx.clearRect(0, 0, W, H);
     glowCtx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
-    bloom = 0; portraitFade = 1; weaveProgress = 0; sparkles = [];
+    bloom = 0; portraitFade = 1; sparkles = [];
     buildPortraitThreads(sourceImage); buildNameLayer();
     phase = 'weaving'; phaseTime = 0;
   }
@@ -679,9 +566,9 @@
     drawSky(dt);
 
     if (phase === 'weaving') {
-      weaveProgress = clamp(phaseTime / WEAVE_DURATION, 0, 1);
+      const prog = clamp(phaseTime / WEAVE_DURATION, 0, 1);
       for (const c of cupids) {
-        const targetCursor = Math.floor(c.startIdx + (c.endIdx - c.startIdx) * weaveProgress);
+        const targetCursor = Math.floor(c.startIdx + (c.endIdx - c.startIdx) * prog);
         while (c.cursor < targetCursor) {
           const t = threads[c.cursor++];
           if (t) { drawThread(t); c.tx = t.pts[t.pts.length - 2]; c.ty = t.pts[t.pts.length - 1]; Music.harpPluck(); }
@@ -689,13 +576,13 @@
         stepSpring(c, c.tx, c.ty, dt);
       }
       if (now - lastGlowRefresh > 250) { refreshGlow(); lastGlowRefresh = now; }
-      if (weaveProgress >= 1) finishWeaveNow();
+      if (prog >= 1) finishWeaveNow();
     } else if (phase === 'writing') {
       const prog = clamp(phaseTime / WRITE_DURATION, 0, 1);
       const pt = nameStrokes[Math.min(totalNameLen - 1, Math.floor(prog * totalNameLen))];
       if (pt) {
         revealCtx.fillStyle = '#fff';
-        revealCtx.beginPath(); revealCtx.arc(pt.x, pt.y, Math.max(70, nameBounds.fontSize * 1.4), 0, Math.PI * 2); revealCtx.fill();
+        revealCtx.beginPath(); revealCtx.arc(pt.x, pt.y, Math.max(78, nameBounds.fontSize * 1.45), 0, Math.PI * 2); revealCtx.fill();
         stepSpring(writerCupid, pt.x, pt.y - nameBounds.fontSize * 0.48, dt);
         Music.writeRun(prog);
       }
@@ -710,21 +597,25 @@
       if (phaseTime >= FADE_DURATION) restartShow();
     }
 
-    // Draw subtle crisp photo underneath threads so facial features stay razor-clear
     ctx.save();
-    ctx.globalAlpha = portraitFade * weaveProgress * 0.56;
-    ctx.drawImage(basePhotoCanvas, 0, 0);
-    // Draw fine silk threads on top
     ctx.globalAlpha = portraitFade;
     ctx.drawImage(weaveCanvas, 0, 0);
-    // Subtle shimmer glow
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (0.12 + bloom * 0.25) * portraitFade;
+    ctx.globalAlpha = (0.14 + bloom * 0.25) * portraitFade;
     ctx.drawImage(glowCanvas, 0, 0, W, H);
     ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = 0.72 * portraitFade;
+    const rg = ctx.createLinearGradient(frameCircle.cx - frameCircle.r, frameCircle.cy - frameCircle.r, frameCircle.cx + frameCircle.r, frameCircle.cy + frameCircle.r);
+    rg.addColorStop(0, '#ff9ad5'); rg.addColorStop(0.5, '#ffe599'); rg.addColorStop(1, '#c89eff');
+    ctx.strokeStyle = rg; ctx.lineWidth = 2.4;
+    ctx.shadowColor = 'rgba(255, 175, 225, 0.8)'; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(frameCircle.cx, frameCircle.cy, frameCircle.r + 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
     bloom = Math.max(0, bloom - dt * 0.65);
 
-    // Draw revealed title block
     nameCompCtx.clearRect(0, 0, W, H);
     nameCompCtx.globalCompositeOperation = 'source-over';
     nameCompCtx.drawImage(nameCanvas, 0, 0);
@@ -740,8 +631,8 @@
       }
     }
 
-    if (phase === 'weaving' || phase === 'writing') for (const c of cupids) drawCupid(c, isTouch ? 0.58 : 0.7);
-    if ((phase === 'writing' || phase === 'hold') && writerCupid) drawCupid(writerCupid, isTouch ? 0.66 : 0.78);
+    if (phase === 'weaving' || phase === 'writing') for (const c of cupids) drawCupid(c, isTouch ? 0.56 : 0.68);
+    if ((phase === 'writing' || phase === 'hold') && writerCupid) drawCupid(writerCupid, isTouch ? 0.64 : 0.76);
 
     for (let i = sparkles.length - 1; i >= 0; i--) {
       const s = sparkles[i]; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 28 * dt; s.life -= s.decay * dt;
@@ -757,8 +648,6 @@
       ctx.beginPath(); ctx.moveTo(0, 4); ctx.bezierCurveTo(-8, -2, -5, -10, 0, -4); ctx.bezierCurveTo(5, -10, 8, -2, 0, 4); ctx.fill();
       ctx.restore();
     }
-
-    drawCloudBank();
     requestAnimationFrame(frame);
   }
 
@@ -782,10 +671,9 @@
     const out = document.createElement('canvas'); out.width = W; out.height = H;
     const og = out.getContext('2d');
     const bg = og.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, '#040209'); bg.addColorStop(0.55, '#100824'); bg.addColorStop(1, '#200e36');
+    bg.addColorStop(0, '#04020a'); bg.addColorStop(0.55, '#0e0722'); bg.addColorStop(1, '#1d0d33');
     og.fillStyle = bg; og.fillRect(0, 0, W, H);
-    og.globalAlpha = 0.56; og.drawImage(basePhotoCanvas, 0, 0);
-    og.globalAlpha = 1; og.drawImage(weaveCanvas, 0, 0);
+    og.drawImage(weaveCanvas, 0, 0);
     og.globalCompositeOperation = 'lighter'; og.globalAlpha = 0.14; og.drawImage(glowCanvas, 0, 0, W, H);
     og.globalCompositeOperation = 'source-over'; og.globalAlpha = 1; og.drawImage(nameCanvas, 0, 0);
     const a = document.createElement('a'); a.download = `${PORTRAIT_NAME.replace(/\s+/g, '_')}_cupid_portrait.png`; a.href = out.toDataURL('image/png'); a.click();
@@ -794,12 +682,12 @@
 
   window.addEventListener('pointerdown', e => {
     wakeControls(); if (e.target.closest('#controls')) return;
-    if (!Music.isStarted) { Music.start(); return; }
+    if (!Music.isRunning) Music.start();
     if (phase === 'weaving') finishWeaveNow(); else spawnHeartBurst(e.clientX, e.clientY);
   });
   window.addEventListener('pointermove', wakeControls);
   window.addEventListener('keydown', e => {
-    wakeControls(); if (!Music.isStarted) Music.start();
+    wakeControls(); if (!Music.isRunning) Music.start();
     const k = e.key.toLowerCase();
     if (k === 'u') fileInput.click(); else if (k === 'n') btnName.click();
     else if (k === 'r') restartShow(); else if (k === 's') btnSave.click(); else if (k === 'm') Music.toggle();
@@ -810,6 +698,8 @@
   window.addEventListener('resize', () => resize(false));
 
   buildCupidFrames(); resize(true); wakeControls();
+  // Try to start music immediately on page load
+  Music.start();
   const tryLoad = (srcs) => {
     if (!srcs.length) { sourceImage = createFallbackPortrait(); restartShow(); return; }
     const img = new Image();
