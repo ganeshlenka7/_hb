@@ -52,6 +52,7 @@
 </style>
 </head>
 <body>
+<audio id="bgMusic" src="music.mp3" loop preload="auto"></audio>
 <canvas id="scene"></canvas>
 <div id="dropOverlay">Drop your photo here</div>
 <input id="fileInput" type="file" accept="image/*" />
@@ -75,7 +76,6 @@
   const WRITE_DURATION = 4.5;
   const HOLD_DURATION  = 12.0;
   const FADE_DURATION  = 2.6;
-  const BPM = 68;
 
   const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   const CUPID_COUNT = isTouch ? 18 : 28;
@@ -113,97 +113,39 @@
   let writerCupid = null, nameStrokes = [], nameBounds = { x: 0, y: 0, w: 0, h: 0, fontSize: 56 };
   let totalNameLen = 1, idleTimer = null;
 
-  // === AUDIO (68 BPM D-major lullaby) ===
+  // === AUDIO (plays music.mp3 immediately; loops automatically) ===
   const Music = (() => {
-    let ac = null, master = null, enabled = true, started = false, timer = null;
+    const audio = document.getElementById('bgMusic');
+    let enabled = true;
     try { if (localStorage.getItem('cupid_sound_enabled') === '0') enabled = false; } catch {}
-    const midiToFreq = m => 440 * Math.pow(2, (m - 69) / 12);
-    const chords = [
-      [50,57,62,66,69],[47,54,59,62,66],[43,50,55,59,62],[45,52,57,61,64],
-      [50,57,62,66,73],[42,49,54,57,61],[43,50,55,59,66],[45,52,57,61,67]
-    ];
-    const melody = [74,78,81,78,76,74,71,74,79,78,76,74,73,74,76,69,74,76,78,81,81,78,76,73,79,78,74,71,73,71,69,74];
-    let step = 0, currentBar = 0;
 
-    function createReverb(c) {
-      const len = c.sampleRate * 2.8, buf = c.createBuffer(2, len, c.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = buf.getChannelData(ch);
-        for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 2.7);
-      }
-      const conv = c.createConvolver(); conv.buffer = buf; return conv;
+    function syncBtn() {
+      btnSound.classList.toggle('off', !enabled);
+      btnSound.textContent = enabled ? '♪' : '🔇';
     }
-    function ensureCtx() {
-      if (ac) return;
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      ac = new AC();
-      master = ac.createGain(); master.gain.value = enabled ? 0.32 : 0;
-      const rev = createReverb(ac), rg = ac.createGain(); rg.gain.value = 0.5;
-      master.connect(ac.destination); master.connect(rev); rev.connect(rg); rg.connect(ac.destination);
-    }
-    function padChord(notes, dur) {
-      if (!ac || !enabled) return;
-      const now = ac.currentTime;
-      notes.slice(1).forEach(n => [-5,5].forEach(det => {
-        const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-        o.type = 'sawtooth'; o.frequency.value = midiToFreq(n); o.detune.value = det;
-        f.type = 'lowpass'; f.frequency.value = 600;
-        g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.022, now + 0.8);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        o.connect(f); f.connect(g); g.connect(master); o.start(now); o.stop(now + dur + 0.1);
-      }));
-      const b = ac.createOscillator(), bg = ac.createGain();
-      b.type = 'sine'; b.frequency.value = midiToFreq(notes[0] - 12);
-      bg.gain.setValueAtTime(0.0001, now); bg.gain.linearRampToValueAtTime(0.09, now + 0.4);
-      bg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      b.connect(bg); bg.connect(master); b.start(now); b.stop(now + dur + 0.1);
-    }
-    function bell(midi, vel=0.06, dur=1.5, type='triangle') {
-      if (!ac || !enabled) return;
-      const now = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-      o.type = type; o.frequency.value = midiToFreq(midi);
-      g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(vel, now + 0.018);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      o.connect(g); g.connect(master); o.start(now); o.stop(now + dur + 0.08);
-    }
-    function tick() {
-      if (!ac || !enabled || ac.state !== 'running') return;
-      const beatSec = 60 / BPM, bar = Math.floor(step / 4) % chords.length, beat = step % 4;
-      currentBar = bar;
-      const ch = chords[bar];
-      if (beat === 0) padChord(ch, beatSec * 4.2);
-      bell(ch[(beat + 1) % ch.length] + 12, 0.038, beatSec * 1.9, 'sine');
-      if (step % 2 === 0) bell(melody[(step / 2) % melody.length], 0.05, beatSec * 2.3, 'triangle');
-      step++;
-    }
+
     function start() {
-      ensureCtx(); if (!ac) return;
-      if (ac.state === 'suspended') ac.resume().catch(() => {});
-      if (!started) { started = true; timer = setInterval(tick, (60 / BPM) * 1000); tick(); }
+      if (!audio || !enabled) return;
+      audio.volume = 0.7;
+      audio.play().catch(() => {});
     }
+
     function toggle() {
       enabled = !enabled;
       try { localStorage.setItem('cupid_sound_enabled', enabled ? '1' : '0'); } catch {}
-      btnSound.classList.toggle('off', !enabled); btnSound.textContent = enabled ? '♪' : '🔇';
-      if (enabled) { start(); if (master && ac) master.gain.setTargetAtTime(0.32, ac.currentTime, 0.15); }
-      else if (master && ac) master.gain.setTargetAtTime(0, ac.currentTime, 0.12);
+      syncBtn();
+      if (enabled) start();
+      else if (audio) audio.pause();
     }
-    let lastPluck = 0, lastRun = 0;
-    function harpPluck() {
-      if (!started || !enabled || !ac || ac.state !== 'running') return;
-      const now = performance.now(); if (now - lastPluck < 95) return; lastPluck = now;
-      const ch = chords[currentBar % chords.length];
-      bell(ch[Math.floor(Math.random() * ch.length)] + (Math.random() < 0.5 ? 12 : 24), 0.018, 0.8, 'sine');
-    }
-    function writeRun(p) {
-      if (!started || !enabled || !ac || ac.state !== 'running') return;
-      const now = performance.now(); if (now - lastRun < 180) return; lastRun = now;
-      const sc = [62,64,66,69,71,74,76,78,81,86];
-      bell(sc[Math.min(sc.length - 1, Math.floor(p * sc.length))], 0.032, 1.0, 'sine');
-    }
-    btnSound.classList.toggle('off', !enabled); btnSound.textContent = enabled ? '♪' : '🔇';
-    return { start, toggle, harpPluck, writeRun, get isRunning() { return ac && ac.state === 'running'; } };
+
+    syncBtn();
+    return {
+      start,
+      toggle,
+      harpPluck: () => {},
+      writeRun: () => {},
+      get isRunning() { return audio && !audio.paused; }
+    };
   })();
 
   const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
@@ -329,7 +271,6 @@
     ag.drawImage(img, sx, sy, side, side, 0, 0, size, size);
     const d = ag.getImageData(0, 0, size, size).data;
 
-    // Reserve plenty of space below the circle for all 3 title lines
     const maxRByHeight = (H - 220) * 0.44;
     const r = clamp(Math.min(W * (isTouch ? 0.35 : 0.23), maxRByHeight, 225), 86, 225);
     const cx = W * 0.5;
@@ -358,7 +299,6 @@
       }
     }
 
-    // 3x3 box-smooth the tensor so threads flow cleanly without messy kinks
     const tx = new Float32Array(totalPx);
     const ty = new Float32Array(totalPx);
     const gradMag = new Float32Array(totalPx);
@@ -428,7 +368,6 @@
       }
     }
 
-    // Denser, ultra-clean 3-pass weave (tighter color tolerance eliminates messy bleeding)
     const ds = isTouch ? 0.92 : 0.78;
     tracePass(3.2 * ds, 3.0, 0.96, 4, 1.8, false, 0.9, 20);
     tracePass(1.9 * ds, 1.05, 0.94, 6, 1.5, false, 0.6, 16);
@@ -582,7 +521,6 @@
     DPR = Math.min(window.devicePixelRatio || 1, 2.5);
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    // Crisp HiDPI offscreen canvas for woven threads
     weaveCanvas.width = Math.round(W * DPR);
     weaveCanvas.height = Math.round(H * DPR);
     weaveCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
